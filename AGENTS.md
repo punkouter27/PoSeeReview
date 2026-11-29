@@ -235,3 +235,21 @@ how any coding agent operates in this repo.
 - The app answers `/health/live` (process up, no dependencies, `X-Commit` header) and `/health` (dependencies reachable). The deploy waits for `/health/live` to report the pushed commit.
 - Tests pass on any machine: no drive-letter, temp-folder or working-directory assumptions, and no live config value hard-coded as an expected result (read it from the same config the app reads).
 - Nothing alerts on a red run any more (the PoPunkouterSoftware CI watcher was dropped 2026-11-20): check `gh run list -L 1` after a push. Fix it, or say why it is red.
+
+## Reinforcement-learning training must use UNITE
+
+Owner rule (2026-11-29), for every Po app. Any new RL training in this repo, for any creature or robot, uses the UNITE
+framework at `../PoPunkouterSoftware/docs/unite`. Read its `RULES.md` before training. This applies whenever this repo
+trains an RL policy, including the first time it does.
+
+- **Train against the creature's contract.** Use `docs/unite/creatures/<creature>/contract.json`, which fixes the
+  131-observation / 28-action role-ordered interface and the contract physics, and use the real-Earth envelope in
+  `training-envelope.json`. If the body has no contract there, stop and report. Do not invent one.
+- **Export to the UNITE format.** That means a plain-MLP ONNX with no normalisation in the graph and a sidecar beside it.
+  It must pass `tools/verify_policy.py`. It may be called portable only after it passes the 10-corner envelope eval.
+- **Read UNITE by path.** Never copy UNITE files into this repo. Loaders and observation builders here are this repo's
+  own code; repos share no code.
+- **Load portable brains unchanged.** A brain trained elsewhere is not retrained or re-exported here. One example is the
+  Unitree R1 walk brain at `PoRobotTrain/logs/unite/r1_walk_*/policy.onnx`.
+- **Legacy brains are grandfathered.** Shipped non-UNITE brains keep running and are not migrated. New training runs,
+  including retrains of those brains, use UNITE.
