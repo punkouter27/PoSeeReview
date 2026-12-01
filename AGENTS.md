@@ -1,5 +1,7 @@
 # AGENTS.md
 
+For UNITE model and brain work, follow the shared guidance in `../PoPunkouterSoftware/docs/unite/docs/AGENTS-SECTION.md`.
+
 ## 1. Standard
 
 > This repo owns every file in it. Nothing here is generated from, synced with, or required to stay identical to
