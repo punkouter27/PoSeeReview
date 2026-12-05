@@ -44,6 +44,8 @@ public partial class NearbyPage : ContentPage
         if (await _client.GetSavedNearbyAsync() is { } saved)
         {
             Show(saved, fromCache: true);
+            // Opening on the saved search is not "offline": say what it is and how to refresh.
+            StatusLabel.Text = $"Your last search, \"{saved.Label}\" ({saved.SavedAt.ToLocalTime():MMM d}). Tap Near me to refresh.";
         }
     }
 
