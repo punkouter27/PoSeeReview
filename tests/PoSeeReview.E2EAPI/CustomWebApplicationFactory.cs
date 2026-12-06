@@ -1,73 +1,74 @@
+using Azure.Data.Tables;
+using Azure.Identity;
+using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using PoSeeReview.Api.Features.Comics;
 using PoSeeReview.Api.Features.Restaurants;
-using PoSeeReview.Api;
-using Testcontainers.Azurite;
 using PoSeeReview.Api.Testing;
 using PoSeeReview.Shared.Contracts;
-using PoSeeReview.Shared.Ids;
 using PoSeeReview.Shared.Enums;
+using PoSeeReview.Shared.Ids;
 
 namespace PoSeeReview.E2EAPI;
 
 /// <summary>
-/// Custom WebApplicationFactory that configures logging without Serilog
-/// to avoid frozen logger issues with multiple test hosts.
-/// Storage runs against an ephemeral Testcontainers Azurite instance (NET_RULES 6.4);
-/// AI/Maps services stay mocked so no external tokens are spent.
+/// Custom WebApplicationFactory backed by real Azure Table &amp; Blob Storage with isolated
+/// per-run table and container names cleaned up in <see cref="DisposeAsync"/>.
+/// Azurite and local storage emulators are forbidden; AI/Maps stay mocked.
 /// </summary>
 public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProgram>, IAsyncLifetime
     where TProgram : class
 {
-    private AzuriteContainer? _azuriteContainer;
-    private string? _azuriteConnectionString;
+    private readonly string _tablePrefix = $"Test{Guid.NewGuid().ToString("N")[..8]}";
+    private string ContainerName => $"{_tablePrefix.ToLowerInvariant()}-comics";
+
+    private string[] AllTableNames =>
+    [
+        $"{_tablePrefix}Comics",
+        $"{_tablePrefix}Restaurants",
+        $"{_tablePrefix}Leaderboard",
+        $"{_tablePrefix}Reports",
+        $"{_tablePrefix}HallOfFame",
+        $"{_tablePrefix}Budget",
+        $"{_tablePrefix}ShareLinks",
+        $"{_tablePrefix}Moderation",
+        $"{_tablePrefix}Analyses"
+    ];
 
     public CustomWebApplicationFactory()
     {
-        // Set environment variables BEFORE Program.cs runs (WebApplicationFactory reads
-        // these when building the host, so they must be present before CreateBuilder runs).
         Environment.SetEnvironmentVariable("DISABLE_SERILOG", "true");
         Environment.SetEnvironmentVariable("DISABLE_USER_AGENT_VALIDATION", "true");
-        // The host runs as Development, whose appsettings turn Storage:UseAzurite on (default ports
-        // 10000-10002). That made this tier pass only while a developer's own Azurite happened to be
-        // running; off here, so the Testcontainers connection strings below are what it uses.
-        Environment.SetEnvironmentVariable("Storage__UseAzurite", "false");
-
-        // AzureOpenAI options — IConfiguration uses __ as the section separator for env vars
         Environment.SetEnvironmentVariable("AzureOpenAI__Endpoint", "https://test.openai.azure.com/");
         Environment.SetEnvironmentVariable("AzureOpenAI__ApiKey", "test-key-12345678901234567890AB");
-        // Mirror the prod deployment name (verified 2026-06-14 as the sole deployment in po-aiservices-shared2).
         Environment.SetEnvironmentVariable("AzureOpenAI__DeploymentName", "gpt-5.4-nano");
         Environment.SetEnvironmentVariable("AzureOpenAI__DalleDeploymentName", "");
     }
 
-    /// <summary>
-    /// Starts the ephemeral Azurite container and publishes its connection string
-    /// before the host is built (xUnit runs this before any test class is created).
-    /// </summary>
-    public async Task InitializeAsync()
+    public Task InitializeAsync()
     {
-        if (DockerAvailability.SkipReason is not null)
+        if (AzureStorageAvailability.Target is not { } target)
         {
-            return; // Every test in this tier is skipped; there is no Docker to start Azurite in.
+            return Task.CompletedTask;
         }
 
-        // --skipApiVersionCheck: the Azure SDK's storage API version can be newer than
-        // the Azurite release; the emulator still supports the operations we use.
-        _azuriteContainer = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:latest")
-            .WithCommand("--skipApiVersionCheck")
-            .Build();
-        await _azuriteContainer.StartAsync();
+        if (!string.IsNullOrEmpty(target.TableEndpoint))
+        {
+            Environment.SetEnvironmentVariable("AzureStorage__TableEndpoint", target.TableEndpoint);
+            Environment.SetEnvironmentVariable("AzureStorage__BlobEndpoint", target.BlobEndpoint);
+        }
+        else
+        {
+            Environment.SetEnvironmentVariable("ConnectionStrings__AzureTableStorage", target.TableConnectionString);
+            Environment.SetEnvironmentVariable("ConnectionStrings__AzureBlobStorage", target.BlobConnectionString);
+        }
 
-        _azuriteConnectionString = _azuriteContainer.GetConnectionString();
-        Environment.SetEnvironmentVariable("ConnectionStrings__AzureTableStorage", _azuriteConnectionString);
-        Environment.SetEnvironmentVariable("ConnectionStrings__AzureBlobStorage", _azuriteConnectionString);
+        return Task.CompletedTask;
     }
 
     public new async Task DisposeAsync()
@@ -78,10 +79,24 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
         }
         finally
         {
-            if (_azuriteContainer != null)
+            if (AzureStorageAvailability.Target is { } target)
             {
-                await _azuriteContainer.DisposeAsync();
-                _azuriteContainer = null;
+                var tableClient = !string.IsNullOrEmpty(target.TableEndpoint)
+                    ? new TableServiceClient(new Uri(target.TableEndpoint), new DefaultAzureCredential())
+                    : new TableServiceClient(target.TableConnectionString!);
+                foreach (var table in AllTableNames)
+                {
+                    try { await tableClient.DeleteTableAsync(table); } catch { }
+                }
+
+                try
+                {
+                    var blobClient = !string.IsNullOrEmpty(target.BlobEndpoint)
+                        ? new BlobServiceClient(new Uri(target.BlobEndpoint), new DefaultAzureCredential())
+                        : new BlobServiceClient(target.BlobConnectionString!);
+                    await blobClient.GetBlobContainerClient(ContainerName).DeleteIfExistsAsync();
+                }
+                catch { }
             }
         }
     }
@@ -90,28 +105,21 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
     {
         builder.ConfigureServices((context, services) =>
         {
-            // Remove Serilog logger if present
             var loggerDescriptor = services.FirstOrDefault(d => d.ServiceType == typeof(ILogger<>));
             if (loggerDescriptor != null)
             {
                 services.Remove(loggerDescriptor);
             }
 
-            // Replace real Azure-backed services with in-memory fakes, surfaced as
-            // IMockable so /diag/mock-status lights the USING MOCK DATA banner.
             var fakeComics = new FakeComicGenerationService();
             var fakeRestaurants = new FakeRestaurantService();
             services.Replace(ServiceDescriptor.Singleton<IComicGenerationService>(fakeComics));
             services.Replace(ServiceDescriptor.Singleton<IRestaurantService>(fakeRestaurants));
             services.AddSingleton<IMockable>(fakeComics);
             services.AddSingleton<IMockable>(fakeRestaurants);
-
-            // Defense-in-depth: intercept any AI provider HTTP calls so no tokens are
-            // ever spent from the E2E API suite (directive #6).
             services.AddMockedAiBoundaries(context.Configuration);
         });
 
-        // Use simple console logging for tests instead of Serilog
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();
@@ -119,34 +127,47 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
             logging.SetMinimumLevel(LogLevel.Warning);
         });
 
-        // Disable HTTPS redirection for tests
         builder.UseSetting("ASPNETCORE_URLS", "http://localhost");
 
-        // Add test configuration with Azure connection strings
         builder.ConfigureAppConfiguration((context, config) =>
         {
-            // Add in-memory configuration with test values
             var testConfig = new Dictionary<string, string?>
             {
-                ["ConnectionStrings:AzureTableStorage"] = _azuriteConnectionString ?? "UseDevelopmentStorage=true",
-                ["ConnectionStrings:AzureBlobStorage"] = _azuriteConnectionString ?? "UseDevelopmentStorage=true",
+                ["AzureStorage:ComicsTableName"] = $"{_tablePrefix}Comics",
+                ["AzureStorage:RestaurantsTableName"] = $"{_tablePrefix}Restaurants",
+                ["AzureStorage:LeaderboardTableName"] = $"{_tablePrefix}Leaderboard",
+                ["AzureStorage:ReportsTableName"] = $"{_tablePrefix}Reports",
+                ["AzureStorage:HallOfFameTableName"] = $"{_tablePrefix}HallOfFame",
+                ["AzureStorage:BudgetTableName"] = $"{_tablePrefix}Budget",
+                ["AzureStorage:ShareLinksTableName"] = $"{_tablePrefix}ShareLinks",
+                ["AzureStorage:ModerationTableName"] = $"{_tablePrefix}Moderation",
+                ["AzureStorage:AnalysesTableName"] = $"{_tablePrefix}Analyses",
+                ["AzureStorage:ComicsContainerName"] = ContainerName,
                 ["AzureOpenAI:Endpoint"] = "https://test.openai.azure.com/",
                 ["AzureOpenAI:ApiKey"] = "test-key-12345",
                 ["AzureOpenAI:DeploymentName"] = "test-deployment",
                 ["AzureOpenAI:DalleDeploymentName"] = "test-dalle-deployment",
-                ["GoogleMaps:ApiKey"] = "test-google-maps-key",
-                ["Storage:UseAzurite"] = "false"
+                ["GoogleMaps:ApiKey"] = "test-google-maps-key"
             };
+
+            if (AzureStorageAvailability.Target is { } target)
+            {
+                if (!string.IsNullOrEmpty(target.TableEndpoint))
+                {
+                    testConfig["AzureStorage:TableEndpoint"] = target.TableEndpoint;
+                    testConfig["AzureStorage:BlobEndpoint"] = target.BlobEndpoint;
+                }
+                else
+                {
+                    testConfig["ConnectionStrings:AzureTableStorage"] = target.TableConnectionString;
+                    testConfig["ConnectionStrings:AzureBlobStorage"] = target.BlobConnectionString;
+                }
+            }
 
             config.AddInMemoryCollection(testConfig);
         });
     }
 
-    // ── Minimal in-memory fakes ──────────────────────────────────────────────
-
-    /// <summary>
-    /// Fake IComicGenerationService: cache always empty, generation always fails with KeyNotFoundException.
-    /// </summary>
     private sealed class FakeComicGenerationService : IComicGenerationService, IMockable
     {
         public Task<Comic> GenerateComicAsync(
@@ -162,16 +183,13 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
             => Task.FromResult<Comic?>(null);
     }
 
-    /// <summary>
-    /// Fake IRestaurantService: always returns empty lists and null details.
-    /// </summary>
     private sealed class FakeRestaurantService : IRestaurantService, IMockable
     {
         public Task<List<Restaurant>> GetNearbyRestaurantsAsync(
             double latitude,
             double longitude,
             int limit = 10,
-            PoSeeReview.Shared.Enums.PlaceCategory category = PoSeeReview.Shared.Enums.PlaceCategory.Restaurant,
+            PlaceCategory category = PlaceCategory.Restaurant,
             CancellationToken cancellationToken = default)
             => Task.FromResult(new List<Restaurant>());
 

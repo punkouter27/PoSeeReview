@@ -18,7 +18,7 @@ public class BlobStorageService : IBlobStorageService
     private readonly ILogger<BlobStorageService> _logger;
     private readonly string _containerName;
     // 8 days > 7-day comic cache: SAS token always outlives the cached comic record.
-    // Used for account-key SAS (local/Azurite).
+    // Used when an account-key credential is configured.
     private static readonly TimeSpan SasTokenDuration = TimeSpan.FromDays(8);
     // User Delegation SAS is capped by Azure at a 7-day key lifetime, so stay just under it.
     // Reads refresh the SAS on demand (IsSasExpiringSoon), so this comfortably covers a comic.
@@ -188,11 +188,8 @@ public class BlobStorageService : IBlobStorageService
 
     /// <summary>
     /// Resolves a blob URL (with or without a SAS query string) to a client in the comics
-    /// container. Azure paths are <c>/{container}/{blob}</c>; Azurite's are
-    /// <c>/{account}/{container}/{blob}</c>. The blob name is everything after the container
-    /// segment, wherever it sits — skipping a fixed one segment resolved every local URL to
-    /// <c>comics/{blob}</c> inside the comics container, so downloads, existence checks and
-    /// deletes all 404'd against Azurite while the JSON said the comic was there.
+    /// container. Azure paths are <c>/{container}/{blob}</c>; anchoring on the container
+    /// segment keeps resolution resilient across path shapes.
     /// A single-segment path is treated as a bare blob name.
     /// </summary>
     private BlobClient ResolveBlobClient(string blobUrl)
@@ -212,7 +209,7 @@ public class BlobStorageService : IBlobStorageService
     /// <summary>
     /// Generates a read-only SAS URL for the blob so a browser can load it from the private
     /// 'comics' container. Two signing paths:
-    ///   1. Account-key credential (local / Azurite): the client signs the SAS itself.
+    ///   1. Account-key credential: the client signs the SAS itself.
     ///   2. Managed Identity / any token credential (production): there is no account key, so
     ///      sign with a User Delegation Key obtained via the token credential. This is the only
     ///      correct way to mint a SAS under Managed Identity — without it the caller previously
@@ -221,7 +218,7 @@ public class BlobStorageService : IBlobStorageService
     /// </summary>
     private async Task<string> GenerateReadSasUrlAsync(BlobClient blobClient)
     {
-        // Path 1 — account key present (local dev / Azurite): sign locally, keep the 8-day window.
+        // Path 1 — account key present: sign locally, keep the 8-day window.
         if (blobClient.CanGenerateSasUri)
         {
             var keyedSas = new BlobSasBuilder

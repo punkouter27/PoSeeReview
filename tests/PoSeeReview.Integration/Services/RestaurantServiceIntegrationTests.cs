@@ -75,9 +75,11 @@ public class RestaurantServiceIntegrationTests : IAsyncLifetime
         var googleMapsLogger = NullLogger<GoogleMapsService>.Instance;
         _googleMapsService = new GoogleMapsService(httpClient, googleMapsLogger, _configuration);
 
-        // Setup Table Storage client (uses local Azurite)
-        var connectionString = _configuration["AzureStorage:ConnectionString"] ?? "UseDevelopmentStorage=true";
-        var tableServiceClient = new TableServiceClient(connectionString);
+        // Setup real Azure Table Storage client (Azurite/emulators are forbidden)
+        if (AzureStorageAvailability.Target is not { } target)
+            return;
+
+        var tableServiceClient = target.CreateTableServiceClient();
 
         // Setup repository with table storage
         var restaurantRepository = new RestaurantRepository(tableServiceClient, Options.Create(new AzureStorageOptions()), NullLogger<RestaurantRepository>.Instance);
@@ -96,7 +98,7 @@ public class RestaurantServiceIntegrationTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     [Trait("Category", "Integration")]
     [Trait("Category", "RequiresGoogleMapsAPI")]
     public async Task GetRestaurantByPlaceId_LaCajSeafood_ShouldReturnRestaurantWithReviews()
@@ -164,7 +166,7 @@ public class RestaurantServiceIntegrationTests : IAsyncLifetime
         _output.WriteLine("✅ All assertions passed!");
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     [Trait("Category", "Integration")]
     [Trait("Category", "RequiresGoogleMapsAPI")]
     public async Task GetPlaceDetailsAsync_LaCajSeafood_ShouldReturnAtLeast5Reviews()
@@ -209,7 +211,7 @@ public class RestaurantServiceIntegrationTests : IAsyncLifetime
         _output.WriteLine($"✅ Successfully retrieved {restaurant.Reviews.Count} reviews - sufficient for comic generation!");
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     [Trait("Category", "Integration")]
     [Trait("Category", "RequiresGoogleMapsAPI")]
     public async Task GetRestaurantByPlaceId_ShouldCacheReviews()

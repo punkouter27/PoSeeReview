@@ -188,7 +188,7 @@ $env:E2E_BASE_URL = "https://<fqdn>"
 dotnet test tests/PoSeeReview.E2EUI
 ```
 
-Locally, run it against the app in **mock mode** (`UseMockData=true`, Development or Test only): sample places instead of Google Maps, every AI call answered by `AiMockDelegatingHandler`, real Azurite storage on ports 10000/10002 (`scripts/start-azurite.ps1`; when another app's emulator holds those, run one elsewhere and set `Storage:AzuritePorts` to `blob,queue,table`, e.g. `Storage__AzuritePorts=5541,5542,5543`), Key Vault blanked so no production secret is read:
+Locally, run it against the app in **mock mode** (`UseMockData=true`, Development or Test only): sample places instead of Google Maps, every AI call answered by `AiMockDelegatingHandler`, real Azure Storage (`stposeereview2` via `DefaultAzureCredential` / `az login` from `appsettings.Development.json`), Key Vault blanked so no production secret is read:
 
 ```bash
 KeyVault__Uri= UseMockData=true ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:7208 \

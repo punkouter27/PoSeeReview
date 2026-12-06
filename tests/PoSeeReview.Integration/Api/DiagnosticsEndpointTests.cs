@@ -30,7 +30,7 @@ public partial class DiagnosticsEndpointTests(CustomWebApplicationFactory<Progra
         "AzureAd:ClientId", "KeyVault:Uri", "ApplicationInsights:ConnectionString"
     ];
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task Diag_IsAnonymous_AndContainsNoSecretsOrIdentifyingInternals()
     {
         var response = await factory.CreateClient().GetAsync("/api/diag");
@@ -63,7 +63,7 @@ public partial class DiagnosticsEndpointTests(CustomWebApplicationFactory<Progra
         Assert.DoesNotMatch(EmailPattern(), body);
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task ApiDiag_Shows_Unconfigured_Services_As_Off_And_Leaves_Them_Out_Of_The_Overall_Status()
     {
         // Every live probe answers "accepted" from a stub, so only the Off rows are in question.

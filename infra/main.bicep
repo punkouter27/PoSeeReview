@@ -49,15 +49,21 @@ resource rg 'Microsoft.Resources/resourceGroups@2024-11-01' = {
   tags: tags
 }
 
-// Monitoring - Log Analytics & Application Insights
-module monitoring './modules/monitoring.bicep' = {
-  name: 'monitoring'
-  scope: rg
-  params: {
-    location: location
-    tags: tags
-    resourceToken: resourceToken
-  }
+// Shared Azure services live in RG PoShared: Key Vault (kv-poshared2, PoSeeReview-- prefix)
+// and Application Insights (poappideinsights8f9c9a4e). This template never creates them; it
+// wires the app to them and grants the app's identity read access to the shared vault.
+@description('Resource group holding shared Azure services (Key Vault, Application Insights).')
+param sharedResourceGroupName string = 'PoShared'
+
+@description('Shared Key Vault the app reads its secrets from.')
+param sharedKeyVaultName string = 'kv-poshared2'
+
+@description('Shared Application Insights component the app reports telemetry into.')
+param sharedAppInsightsName string = 'poappideinsights8f9c9a4e'
+
+resource sharedAppInsights 'Microsoft.Insights/components@2020-02-02' existing = {
+  name: sharedAppInsightsName
+  scope: resourceGroup(sharedResourceGroupName)
 }
 
 // Storage - Azure Storage Account (Tables + Blobs)
@@ -71,14 +77,6 @@ module storage './modules/storage.bicep' = {
   }
 }
 
-// Secrets live in the shared vault kv-poshared2 (RG PoShared) under the PoSeeReview-- prefix; this
-// template never creates or writes a vault, it only grants the app's identity read access.
-@description('Shared Key Vault the app reads its secrets from.')
-param sharedKeyVaultName string = 'kv-poshared2'
-
-@description('Resource group holding the shared Key Vault.')
-param sharedResourceGroupName string = 'PoShared'
-
 // App Service — the only hosting target. Matches .github/workflows/deploy.yml.
 module apiAppService './modules/appservice.bicep' = {
   name: 'api-appservice'
@@ -91,7 +89,7 @@ module apiAppService './modules/appservice.bicep' = {
     keyVaultEndpoint: 'https://${sharedKeyVaultName}${environment().suffixes.keyvaultDns}/'
     storageTableEndpoint: storage.outputs.tableEndpoint
     storageBlobEndpoint: storage.outputs.blobEndpoint
-    applicationInsightsConnectionString: monitoring.outputs.applicationInsightsConnectionString
+    applicationInsightsConnectionString: sharedAppInsights.properties.ConnectionString
     aspnetcoreEnvironment: environmentName == 'prod' ? 'Production' : 'Development'
   }
 }
@@ -123,8 +121,9 @@ output AZURE_RESOURCE_GROUP string = rg.name
 output API_SERVICE_NAME string = apiAppService.outputs.appName
 output API_URL string = 'https://${apiAppService.outputs.hostName}'
 
-output APPLICATION_INSIGHTS_CONNECTION_STRING string = monitoring.outputs.applicationInsightsConnectionString
-output APPLICATION_INSIGHTS_INSTRUMENTATION_KEY string = monitoring.outputs.applicationInsightsInstrumentationKey
+output APPLICATION_INSIGHTS_CONNECTION_STRING string = sharedAppInsights.properties.ConnectionString
+output APPLICATION_INSIGHTS_INSTRUMENTATION_KEY string = sharedAppInsights.properties.InstrumentationKey
 
 output STORAGE_ACCOUNT_NAME string = storage.outputs.name
 output KEY_VAULT_NAME string = sharedKeyVaultName
+output SHARED_RESOURCE_GROUP string = sharedResourceGroupName

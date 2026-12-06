@@ -126,35 +126,22 @@ public static class InfrastructureServiceCollectionExtensions
 
         var useAzureChat = chatProvider == AiChatProvider.AzureOpenAI;
 
-        // Storage clients: cloud resolves via System-assigned Managed Identity against the
-        // account endpoints (NET_RULES 5.4); connection strings remain only for local Azurite.
+        // Storage clients: always real Azure Table & Blob Storage (Managed Identity via account
+        // endpoints, or a real Azure Storage connection string). Azurite / local emulators are
+        // explicitly refused in every environment.
+        if (configuration.GetValue<bool>("Storage:UseAzurite")
+            || !string.IsNullOrWhiteSpace(configuration["Storage:AzuritePorts"]))
+        {
+            throw new InvalidOperationException(
+                "Azurite / local storage emulator is forbidden. Configure real Azure Storage via AzureStorage:TableEndpoint/BlobEndpoint or ConnectionStrings:AzureTableStorage/AzureBlobStorage.");
+        }
+
         var tableEndpoint = configuration["AzureStorage:TableEndpoint"];
         var blobEndpoint = configuration["AzureStorage:BlobEndpoint"];
+        EnsureNotStorageEmulator(tableEndpoint, "AzureStorage:TableEndpoint");
+        EnsureNotStorageEmulator(blobEndpoint, "AzureStorage:BlobEndpoint");
 
-        // Storage:UseAzurite short-circuits Key Vault connection strings so local dev can run
-        // against the emulator (docker-compose) instead of the real storage account. Without
-        // this, Key Vault secrets always win and every local run mutates production data.
-        // Storage:AzuritePorts ("blob,queue,table", default 10000,10001,10002) moves it when another
-        // app's emulator already holds the standard ports.
-        if (configuration.GetValue<bool>("Storage:UseAzurite"))
-        {
-            var ports = (configuration["Storage:AzuritePorts"] ?? "10000,10001,10002").Split(',', StringSplitOptions.TrimEntries);
-            if (ports.Length != 3 || !ports.All(p => ushort.TryParse(p, out _)))
-            {
-                throw new InvalidOperationException("Storage:AzuritePorts must be three ports: blob,queue,table.");
-            }
-
-            var azurite =
-                "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;" +
-                "AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;" +
-                $"TableEndpoint=http://127.0.0.1:{ports[2]}/devstoreaccount1;" +
-                $"BlobEndpoint=http://127.0.0.1:{ports[0]}/devstoreaccount1;" +
-                $"QueueEndpoint=http://127.0.0.1:{ports[1]}/devstoreaccount1;";
-
-            services.AddSingleton(_ => new TableServiceClient(azurite));
-            services.AddSingleton(_ => new BlobServiceClient(azurite));
-        }
-        else if (!string.IsNullOrEmpty(tableEndpoint))
+        if (!string.IsNullOrEmpty(tableEndpoint))
         {
             var credential = new DefaultAzureCredential();
             services.AddSingleton(_ => new TableServiceClient(new Uri(tableEndpoint), credential));
@@ -169,13 +156,16 @@ public static class InfrastructureServiceCollectionExtensions
                 ?? configuration["AzureTableStorage"]
                 ?? Environment.GetEnvironmentVariable("AZURE_TABLE_STORAGE_CONNECTION_STRING")
                 ?? throw new InvalidOperationException(
-                    "Set AzureStorage:TableEndpoint (Managed Identity) or ConnectionStrings:AzureTableStorage (Azurite).");
+                    "Set AzureStorage:TableEndpoint (Managed Identity) or ConnectionStrings:AzureTableStorage (real Azure Storage).");
 
             var blobConnectionString = configuration.GetConnectionString("AzureBlobStorage")
                 ?? configuration["AzureBlobStorage"]
                 ?? Environment.GetEnvironmentVariable("AZURE_BLOB_STORAGE_CONNECTION_STRING")
                 ?? throw new InvalidOperationException(
-                    "Set AzureStorage:BlobEndpoint (Managed Identity) or ConnectionStrings:AzureBlobStorage (Azurite).");
+                    "Set AzureStorage:BlobEndpoint (Managed Identity) or ConnectionStrings:AzureBlobStorage (real Azure Storage).");
+
+            EnsureNotStorageEmulator(tableConnectionString, "ConnectionStrings:AzureTableStorage");
+            EnsureNotStorageEmulator(blobConnectionString, "ConnectionStrings:AzureBlobStorage");
 
             services.AddSingleton(_ => new TableServiceClient(tableConnectionString));
             services.AddSingleton(_ => new BlobServiceClient(blobConnectionString));
@@ -355,5 +345,36 @@ public static class InfrastructureServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    private static readonly string[] ForbiddenStorageMarkers =
+    [
+        "UseDevelopmentStorage=true",
+        "devstoreaccount1",
+        "127.0.0.1:10000",
+        "127.0.0.1:10001",
+        "127.0.0.1:10002",
+        "localhost:10000",
+        "localhost:10001",
+        "localhost:10002",
+        "azurite"
+    ];
+
+    /// <summary>Refuses local storage emulator / Azurite strings and endpoints.</summary>
+    public static void EnsureNotStorageEmulator(string? value, string configKey)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        foreach (var marker in ForbiddenStorageMarkers)
+        {
+            if (value.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Local storage emulator configuration ('{marker}') is forbidden in '{configKey}'. Configure real Azure Storage instead.");
+            }
+        }
     }
 }

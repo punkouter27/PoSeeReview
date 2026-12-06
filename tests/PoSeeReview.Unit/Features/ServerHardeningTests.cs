@@ -1,6 +1,11 @@
+using PoSeeReview.Api.Configuration;
 using PoSeeReview.Api.Features.Comics.Painters;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Moq;
 using PoSeeReview.Api.Features.Comics;
 using PoSeeReview.Api.Middleware;
 using PoSeeReview.Shared.Ids;
@@ -109,4 +114,26 @@ public sealed class ServerHardeningTests
     [InlineData("NO_IMAGE", false)]
     public void Gemini_OnlySafetyFinishReasonsAreRefusals(string finishReason, bool isRefusal) =>
         Assert.Equal(isRefusal, GeminiComicService.IsRefusalReason(finishReason));
+
+    [Theory]
+    [InlineData("Storage:UseAzurite", "true")]
+    [InlineData("Storage:AzuritePorts", "10000,10001,10002")]
+    [InlineData("ConnectionStrings:AzureTableStorage", "UseDevelopmentStorage=true")]
+    [InlineData("ConnectionStrings:AzureTableStorage", "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;")]
+    [InlineData("AzureStorage:TableEndpoint", "http://127.0.0.1:10002/devstoreaccount1")]
+    public void AddInfrastructure_RefusesAzuriteAndEmulatorStorage(string key, string value)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AzureTableStorage"] = "DefaultEndpointsProtocol=https;AccountName=realacct;AccountKey=AAAA;EndpointSuffix=core.windows.net",
+            ["ConnectionStrings:AzureBlobStorage"] = "DefaultEndpointsProtocol=https;AccountName=realacct;AccountKey=AAAA;EndpointSuffix=core.windows.net",
+            ["AzureOpenAI:Endpoint"] = "https://example.openai.azure.com/",
+            ["AzureOpenAI:ApiKey"] = "test-key",
+            [key] = value
+        };
+        var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var env = Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Development");
+
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddInfrastructure(config, env));
+    }
 }

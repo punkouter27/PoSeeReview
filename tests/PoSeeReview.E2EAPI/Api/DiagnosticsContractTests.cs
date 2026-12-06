@@ -15,7 +15,7 @@ namespace PoSeeReview.E2EAPI.Api;
 public class DiagnosticsContractTests(CustomWebApplicationFactory<Program> factory)
     : IClassFixture<CustomWebApplicationFactory<Program>>
 {
-    [DockerTheory]
+    [AzureStorageTheory]
     [InlineData("/health")]
     [InlineData("/health/live")]
     [InlineData("/health/ready")]
@@ -30,7 +30,7 @@ public class DiagnosticsContractTests(CustomWebApplicationFactory<Program> facto
         Assert.True(response.Headers.Contains("X-Commit"));
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task Diag_IsAnonymous_ReportsEnvironment_AndNeverShowsASecret()
     {
         var body = await factory.CreateClient().GetStringAsync("/api/diag");
@@ -49,7 +49,7 @@ public class DiagnosticsContractTests(CustomWebApplicationFactory<Program> facto
         }
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task DiagMockStatus_ReportsActiveMocks()
     {
         var status = await factory.CreateClient().GetFromJsonAsync<MockStatusDto>("/api/diag/mock-status");

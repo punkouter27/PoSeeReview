@@ -1,4 +1,3 @@
-using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PoSeeReview.Api.Storage;
@@ -10,38 +9,32 @@ namespace PoSeeReview.Integration.Storage;
 [Trait("Tier", "Integration")]
 [Trait("Domain", "Storage")]
 [Trait("Suite", "CriticalPath")]
-public class BlobStorageTests : IClassFixture<AzuriteFixture>
+public class BlobStorageTests : IClassFixture<AzureStorageFixture>
 {
-    private readonly AzuriteFixture _fixture;
-    private readonly BlobServiceClient _blobServiceClient;
+    private readonly AzureStorageFixture _fixture;
 
-    public BlobStorageTests(AzuriteFixture fixture)
+    public BlobStorageTests(AzureStorageFixture fixture)
     {
         _fixture = fixture;
-        _fixture.EnsureAzuriteAvailable();
-        _blobServiceClient = new BlobServiceClient(_fixture.ConnectionString);
     }
 
     /// <summary>
-    /// The service, not the SDK, against a real Azurite URL. Azurite paths carry the account as
-    /// their first segment (<c>/devstoreaccount1/comics/{blob}</c>); the resolver used to skip
-    /// exactly one segment and look up <c>comics/{blob}</c> inside the comics container, so every
-    /// local download, existence check and delete 404'd while the JSON said the comic was there.
-    /// A second upload under the same id must replace the first: remastering redraws in place.
+    /// Verifies BlobStorageService against real Azure Blob Storage using an isolated test
+    /// container: upload, SAS URL resolution, existence check, overwrite in place (remastering),
+    /// stream read, and delete.
     /// </summary>
-    [DockerFact]
-    public async Task BlobStorageService_ResolvesAzuriteSasUrl_ForReadOverwriteExistsAndDelete()
+    [AzureStorageFact]
+    public async Task BlobStorageService_ResolvesBlobSasUrl_ForReadOverwriteExistsAndDelete()
     {
-        _fixture.EnsureAzuriteAvailable();
-        await _blobServiceClient.GetBlobContainerClient("comics").CreateIfNotExistsAsync();
+        await _fixture.CreateTestContainerAsync();
         var service = new BlobStorageService(
-            _blobServiceClient,
-            Options.Create(new AzureStorageOptions()),
+            _fixture.BlobServiceClient,
+            Options.Create(new AzureStorageOptions { ComicsContainerName = _fixture.TestContainerName }),
             NullLogger<BlobStorageService>.Instance);
         var comicId = $"test-comic-{Guid.NewGuid()}";
 
         var url = await service.UploadComicImageAsync(comicId, PngBytes(1024));
-        Assert.StartsWith("http", url);
+        Assert.StartsWith("https://", url);
         Assert.True(await service.BlobExistsAsync(url));
 
         var redrawn = PngBytes(2048);

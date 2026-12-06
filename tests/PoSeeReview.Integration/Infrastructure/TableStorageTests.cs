@@ -9,27 +9,30 @@ using PoSeeReview.Shared.Enums;
 namespace PoSeeReview.Integration.Infrastructure;
 
 /// <summary>
-/// Integration tests for RestaurantEntity CRUD operations with Azurite
+/// Integration tests for Table Storage CRUD operations against real Azure Table Storage
 /// </summary>
 [Trait("Tier", "Integration")]
 [Trait("Domain", "Storage")]
 [Trait("Suite", "CriticalPath")]
-public class TableStorageTests : IClassFixture<AzuriteFixture>
+public class TableStorageTests : IClassFixture<AzureStorageFixture>
 {
-    private readonly AzuriteFixture _fixture;
-    private const string TestTableName = "PoSeeReviewRestaurants";
+    private readonly AzureStorageFixture _fixture;
+    private string TestTableName => _fixture.TableName("Restaurants");
 
-    public TableStorageTests(AzuriteFixture fixture)
+    public TableStorageTests(AzureStorageFixture fixture)
     {
         _fixture = fixture;
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task ModerationRepository_AutomatedWrites_NeverUndoASuppress()
     {
         // Reports and the content screen write under the row's ETag. They used to replace the
         // row from a stale read, so one landing after a moderator's Suppress could clear it.
-        var options = Microsoft.Extensions.Options.Options.Create(new PoSeeReview.Api.Storage.AzureStorageOptions());
+        var options = Microsoft.Extensions.Options.Options.Create(new PoSeeReview.Api.Storage.AzureStorageOptions
+        {
+            ModerationTableName = _fixture.TableName("Moderation")
+        });
         await _fixture.ClearTableAsync(options.Value.ModerationTableName);
 
         var repository = new PoSeeReview.Api.Features.Moderation.ModerationRepository(
@@ -51,12 +54,15 @@ public class TableStorageTests : IClassFixture<AzuriteFixture>
         Assert.Equal("takedown", verdict.Reason);
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task AnalysisRepository_ReanalysisKeepsDemand_AndPredrawQueryHonoursTheThresholds()
     {
         // Two storage behaviours the analysis cache leans on: a merge with Demand left null keeps
         // the stored count, and the candidate query filters on a column some rows do not have.
-        var options = Microsoft.Extensions.Options.Options.Create(new PoSeeReview.Api.Storage.AzureStorageOptions());
+        var options = Microsoft.Extensions.Options.Options.Create(new PoSeeReview.Api.Storage.AzureStorageOptions
+        {
+            AnalysesTableName = _fixture.TableName("Analyses")
+        });
         await _fixture.CreateTestTableAsync(options.Value.AnalysesTableName);
         await _fixture.ClearTableAsync(options.Value.AnalysesTableName);
         var repository = new PoSeeReview.Api.Features.Comics.AnalysisRepository(_fixture.TableServiceClient, options, TimeProvider.System);
@@ -88,7 +94,7 @@ public class TableStorageTests : IClassFixture<AzuriteFixture>
         Assert.Empty(await repository.GetPredrawCandidatesAsync(4, 40, 3, 10));
     }
 
-    [DockerFact]
+    [AzureStorageFact]
 
     [Trait("Category", "Integration")]
     public async Task UpsertRestaurantEntity_ValidEntity_StoresSuccessfully()
@@ -118,7 +124,7 @@ public class TableStorageTests : IClassFixture<AzuriteFixture>
         Assert.Equal("123 Test St", retrieved.Value["Address"]);
     }
 
-    [DockerFact]
+    [AzureStorageFact]
 
     [Trait("Category", "Integration")]
     public async Task QueryRestaurantsByRegion_MultipleEntities_ReturnsFiltered()
@@ -152,7 +158,7 @@ public class TableStorageTests : IClassFixture<AzuriteFixture>
         Assert.All(results, e => Assert.Equal("US-WA-Seattle", e.PartitionKey));
     }
 
-    [DockerFact]
+    [AzureStorageFact]
 
     [Trait("Category", "Integration")]
     public async Task DeleteRestaurantEntity_ExistingEntity_RemovesSuccessfully()

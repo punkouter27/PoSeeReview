@@ -40,7 +40,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <!-- Image Processing -->
-    <!-- SkiaSharp, not ImageSharp: why, and why NoDependencies, is in CLAUDE.md ("Imaging"). -->
+    <!-- SkiaSharp, not ImageSharp: why, and why NoDependencies, is in docs/development.md ("Imaging"). -->
     <PackageVersion Include="SkiaSharp" Version="4.156.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.156.0" />
     <!-- API Documentation -->
@@ -49,7 +49,6 @@
     <!-- Testing -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
-    <PackageVersion Include="Testcontainers.Azurite" Version="4.16.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
     <!-- UI Libraries -->
@@ -57,8 +56,7 @@
     <PackageVersion Include="Microsoft.Playwright" Version="1.64.1" />
     <PackageVersion Include="Deque.AxeCore.Playwright" Version="4.14.0" />
     <!-- Validation -->
-    <!-- Admin pages only (/moderation, /diagnostics). Its theme is fetched into the `vendor` layer
-         on those pages, never linked; see js/radzen-theme.js. -->
+    <!-- Radzen is the sole component library; its theme loads first via css/radzen.css. -->
     <PackageVersion Include="Radzen.Blazor" Version="12.2.0" />
     <PackageVersion Include="FluentValidation" Version="11.12.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="11.12.0" />

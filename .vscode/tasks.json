@@ -42,12 +42,6 @@
       }
     },
     {
-      "label": "start-azurite",
-      "type": "shell",
-      "command": "pwsh -NoProfile -File scripts/start-azurite.ps1",
-      "problemMatcher": []
-    },
-    {
       "label": "start-api-watch",
       "type": "shell",
       "command": "dotnet",
@@ -80,7 +74,6 @@
       "dependsOrder": "sequence",
       "dependsOn": [
         "kill-api-processes",
-        "start-azurite",
         "start-api-https"
       ],
       "problemMatcher": []
@@ -90,7 +83,6 @@
       "dependsOrder": "sequence",
       "dependsOn": [
         "kill-api-processes",
-        "start-azurite",
         "start-api-watch"
       ],
       "problemMatcher": []

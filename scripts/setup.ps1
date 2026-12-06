@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     PoSeeReview first-run setup script.
@@ -129,7 +129,7 @@ if (-not $SkipAzureCli) {
                 $kvCheck = az keyvault secret list --vault-name kv-poshared2 2>&1
                 if ($LASTEXITCODE -ne 0) {
                     Write-Warn "Cannot access Key Vault 'kv-poshared2'. Ensure your account has 'Key Vault Secrets User' role."
-                    Write-Warn "Run: az role assignment create --role 'Key Vault Secrets User' --assignee $(az account show --query id -o tsv) --scope /subscriptions/$(az account show --query id -o tsv)/resourceGroups/Punkouter26"
+                    Write-Warn "Run: az role assignment create --role 'Key Vault Secrets User' --assignee $(az account show --query user.name -o tsv) --scope /subscriptions/$(az account show --query id -o tsv)/resourceGroups/PoShared"
                 } else {
                     Write-Ok "Key Vault 'kv-poshared2' is accessible"
                 }
@@ -164,7 +164,7 @@ if ($script:HasErrors) {
 } else {
     Write-Host "Setup complete! You're ready to run PoSeeReview." -ForegroundColor Green
     Write-Host "`nQuick start:" -ForegroundColor White
-    Write-Host "  1. Start Azurite:  dotnet run --project src/PoSeeReview.Api (uses docker-compose)" -ForegroundColor Gray
+    Write-Host "  1. Sign in to Azure (real Azure Storage via DefaultAzureCredential): az login" -ForegroundColor Gray
     Write-Host "  2. Start API:      dotnet run --project src/PoSeeReview.Api --launch-profile https" -ForegroundColor Gray
     Write-Host "  3. Open browser:   https://localhost:5001" -ForegroundColor Gray
     exit 0

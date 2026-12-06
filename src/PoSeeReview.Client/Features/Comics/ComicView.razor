@@ -138,8 +138,8 @@
                 </div>
             </div>
 
-            @* ComicImageUrl: an Azurite SAS URL is http, and the browser blocks it as mixed
-               content on an https page, so the strip would not render at all locally. *@
+            @* ComicImageUrl: routes any insecure http:// blob URL through the same-origin proxy
+               to avoid mixed-content blocks on https pages. *@
             <SectionBoundary Message="The comic couldn't be shown.">
                 <ComicStrip
                             ImageUrl="@ComicImageUrl.For(_comic.BlobUrl, _comic.PlaceId)"

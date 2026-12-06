@@ -170,7 +170,7 @@
         /* ── Inverse ("on dark") surfaces ────────────────────────────────────────────────────
            The nav bar and the discovery hero are dark in BOTH themes — that is a deliberate
            design choice, not a light-mode default. So `color: white` on them was never the bug
-           CLAUDE.md warns about; it was just unnamed. Naming it means a future theme change has
+           docs/development.md warns about; it was just unnamed. Naming it means a future theme change has
            one place to edit, and it stops a reviewer having to work out per-line whether a
            literal white is intentional or a dark-mode landmine.
 

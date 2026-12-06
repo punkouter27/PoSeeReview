@@ -6,7 +6,7 @@ namespace PoSeeReview.Api.Testing;
 /// <c>UseMockData=true</c>: a local run that boots with no secrets at all. Google Maps is
 /// replaced by <see cref="TestMockRestaurantService"/> and every AI call is answered by
 /// <see cref="AiMockDelegatingHandler"/>, so nothing is billed and no Key Vault value is needed.
-/// Storage stays real (Azurite), which is what makes the E2E UI suite and the browser checks
+/// Storage stays real Azure Storage, which is what makes the E2E UI suite and the browser checks
 /// meaningful. Development and Test only — any other environment refuses to start with it.
 /// </summary>
 public static class MockDataMode

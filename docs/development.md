@@ -19,13 +19,12 @@ dotnet run   --project src/PoSeeReview.Api --launch-profile https   # HTTP 5000 
 dotnet watch --project src/PoSeeReview.Api --launch-profile https   # code-only changes
 ```
 
-**Local run with no secrets (mock mode, added 2026-11-17).** `UseMockData=true` swaps Google Maps
+**Local run with no secrets (mock mode).** `UseMockData=true` swaps Google Maps
 for `TestMockRestaurantService` (sample Seattle places) and answers every AI call with
-`AiMockDelegatingHandler`; storage stays Azurite (`Storage:UseAzurite`, ports 10000/10002 — start
-it with `scripts/start-azurite.ps1`, or reuse an emulator already listening there; when another
-app's emulator holds them, run one on other ports and set `Storage:AzuritePorts` = `blob,queue,table`). Development
-and Test only — `MockDataMode` refuses to start with it anywhere else. Blank Key Vault so no
-production secret is loaded:
+`AiMockDelegatingHandler`; storage uses real Azure Table & Blob Storage (`stposeereview2`,
+configured in `appsettings.Development.json` via `DefaultAzureCredential` / `az login` — Azurite
+and local emulators are forbidden). Development and Test only — `MockDataMode` refuses to start
+with it anywhere else. Blank Key Vault so no production secret is loaded:
 
 ```bash
 KeyVault__Uri= UseMockData=true ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:7208   dotnet run --project src/PoSeeReview.Api --no-launch-profile
@@ -37,7 +36,7 @@ If another local app already holds 5000/5001, add `--urls "https://localhost:510
 (`--urls` beats `ASPNETCORE_URLS` and the launch profile).
 
 VS Code tasks `start-api-clean` / `start-api-watch-clean` do the correct sequence:
-stop the running API → start Azurite → start the API.
+stop the running API → start the API (against real Azure Storage via `DefaultAzureCredential`).
 
 **Never kill every `dotnet` process.** The Bicep, C#/Roslyn, MSSQL and Unity language servers are
 all `dotnet`-hosted, so a blanket `Get-Process dotnet | Stop-Process` takes the editor's tooling
@@ -51,34 +50,28 @@ Four tiers, all xUnit. `dotnet test PoSeeReview.slnx` runs everything, but E2EUI
 
 ```powershell
 dotnet test tests/PoSeeReview.Unit          # pure unit
-dotnet test tests/PoSeeReview.Integration   # Testcontainers Azurite (needs Docker), AI mocked
-dotnet test tests/PoSeeReview.E2EAPI        # in-memory host + Testcontainers Azurite, AI mocked
+dotnet test tests/PoSeeReview.Integration   # real Azure Storage (skips when unconfigured), AI mocked
+dotnet test tests/PoSeeReview.E2EAPI        # in-memory host + real Azure Storage, AI mocked
 $env:E2E_BASE_URL = "https://localhost:5001"; dotnet test tests/PoSeeReview.E2EUI  # C# Playwright
 
 dotnet test tests/PoSeeReview.Unit --filter "FullyQualifiedName~GeoUtilsTests"   # one class
 ```
 
-Real counts (2026-11-20): Unit 224, Integration 43, E2EAPI 38, E2EUI 42 test cases (21 E2EUI tests, each at phone and desktop width). CI runs Unit and
+Tier caps: Unit <= 100, Integration <= 50, E2EAPI <= 25, E2EUI <= 25. CI runs Unit and
 Integration; E2EAPI and E2EUI run locally. Integration and E2EAPI skip with one clear message when
-Docker is not running (`[DockerFact]`/`[DockerTheory]`); E2EUI skips when no app answers at
+real Azure Storage is not configured (`[AzureStorageFact]`/`[AzureStorageTheory]`); E2EUI skips when no app answers at
 `E2E_BASE_URL` (default `https://localhost:5001`) or Chromium is not installed (`[E2EFact]`/`[E2ETheory]`).
-`scripts/check-test-quota.mjs` (run from `scripts/ci-checks.ps1`) still caps how many attributes each tier may grow to. Playwright browsers install via
+`scripts/check-test-quota.mjs` (run from `scripts/ci-checks.ps1`) enforces every tier cap. Playwright browsers install via
 `pwsh tests/PoSeeReview.E2EUI/bin/Debug/net10.0/playwright.ps1 install chromium` after a build.
 
 ### Local storage
 
-```powershell
-pwsh scripts/start-azurite.ps1   # Docker image if Docker is up, else `npx azurite@3`; ports 10000-10002
-```
+Local development uses **real Azure Table & Blob Storage** (`stposeereview2` in `appsettings.Development.json`)
+via `DefaultAzureCredential` (`az login`), never Azurite. Startup explicitly refuses `Storage:UseAzurite`,
+`UseDevelopmentStorage=true`, `devstoreaccount1`, and `127.0.0.1:10000-10002`.
 
-Development defaults to Azurite (`"Storage:UseAzurite": true` in `appsettings.Development.json`), so
-a stale Key Vault storage key cannot block startup and a local run never touches production data.
-To run against the **real** storage account for one session: `$env:Storage__UseAzurite = 'false'`.
-`start-azurite` (and so `start-api-clean`) runs the script; it is a no-op if Azurite already answers.
-
-Azurite blob URLs carry the account as their first path segment (`/devstoreaccount1/comics/{blob}`);
-Azure's are `/comics/{blob}`. `BlobStorageService.ResolveBlobClient` anchors on the container
-segment rather than skipping a fixed one.
+`BlobStorageService.ResolveBlobClient` anchors on the container segment so blob URL resolution stays
+consistent across SAS and container paths.
 
 ### Deploy & smoke
 
@@ -185,8 +178,9 @@ button in **both** Development and Test — every E2E UI test clicks it.
 - Key Vault `kv-poshared2` (RG `PoShared`), secrets prefix-scoped `PoSeeReview--` via
   `PrefixKeyVaultSecretManager`, `DefaultAzureCredential` throughout. The Bicep only grants read
   access to it; it never creates or writes a vault.
-- Azure storage access is **Managed Identity only** (`AzureStorage:TableEndpoint`/`BlobEndpoint`).
-  Connection strings exist solely for local Azurite.
+- Azure storage access uses real Azure Table & Blob Storage via **Managed Identity / `DefaultAzureCredential`**
+  (`AzureStorage:TableEndpoint`/`BlobEndpoint`) or real Azure Storage connection strings. Azurite and
+  local emulators are forbidden.
 - `Takedowns:ApiKey` gates `/api/takedowns` (timing-safe compare, 503 when unset). Key Vault in
   Azure; locally `dotnet user-secrets` — the one exception to the no-user-secrets rule.
 - `AzureAd:ClientId` / `AllowedTenants` stay in appsettings.json (public identifiers);
@@ -352,8 +346,7 @@ the scorer's `temperature: 0.3`. Reasoning deployments also reject `max_tokens`,
   `Storage/TableConcurrency`. `GET /api/comics/budget` is free so the UI greys out the button
   before a tap.
 - **`GET /api/comics/{placeId}/image`** re-serves the blob from this origin: Share reads it (the SAS blob sends no CORS), `/my-comics` and the landing display through it
-  (`ComicImageUrl.SameOrigin`, so the PWA can cache it), and so does every comic locally (Azurite's
-  SAS URL is http, blocked as mixed content).
+  (`ComicImageUrl.SameOrigin`, so the PWA can cache it), and `ComicImageUrl.For` routes any `http://` link through it to avoid mixed-content blocks.
 - **Reports** (`/api/reports`): session required, rate limited, deduped by reporter (RowKey is the
   principal), only ever writes a row.
 - **Moderation** is graded: **Hide** (reversible, what auto-hide at 3 distinct reporters does),

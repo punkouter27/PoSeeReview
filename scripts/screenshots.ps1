@@ -7,7 +7,7 @@
 
     1. Each side is published like scripts/run-e2eui.ps1 does it (trimmed Release, `-p:WasmApplicationEnvironmentName=Test`
        so the guest sign-in exists) and started as ASPNETCORE_ENVIRONMENT=Test with UseMockData=true (no secrets, nothing
-       billed) on http://localhost:<Port>, with its own Azurite container on 21030-21032.
+       billed) on http://localhost:<Port>, backed by real Azure Storage (`stposeereview2` via DefaultAzureCredential).
        -Before is a git ref (default HEAD~1), checked out in a temporary detached worktree. -After is a ref too, or
        the working tree when left empty. -BeforeDir / -AfterDir skip the build and read PNGs instead
        (`<screen>_<width>.png`, or the v4 audit's `*-<width>_<route-slug>.png`).
@@ -17,8 +17,8 @@
     4. Writes SCREENSHOTS/<yyMMdd>-<Feature>.html (self-contained; unchanged screens shown once, small) and
        SCREENSHOTS/<yyMMdd>-<Feature>.png (the most-changed screens side by side with the notes, kept under ~300 KB).
 
-    SCREENSHOTS/ is git-ignored (AGENTS.md section 4): the page and PNG are local review aids; give their paths.
-    Needs Docker (Azurite) and Playwright Chromium (`pwsh tests/PoSeeReview.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
+    SCREENSHOTS/ is git-ignored: the page and PNG are local review aids; give their paths.
+    Needs Azure CLI sign-in (real Azure Storage) and Playwright Chromium (`pwsh tests/PoSeeReview.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
 
 .PARAMETER Screens
     name=in:/route (signed in as the guest) or name=out:/route (signed out).
@@ -74,16 +74,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $worktrees = [Collections.Generic.List[string]]::new()
 $playwright = $null; $browser = $null
 try {
-    # Its own Azurite on 21030-21032, so it never shares storage with the test runners or a dev Azurite.
-    $container = "poseereview-shots-azurite-$PID"
-    if (-not ($BeforeDir -and $AfterDir)) {
-        docker info *> $null
-        if ($LASTEXITCODE) { throw 'Docker is not running (Azurite needs it).' }
-        docker run -d --rm --name $container -p 21030:10000 -p 21031:10001 -p 21032:10002 `
-            mcr.microsoft.com/azure-storage/azurite:latest azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 `
-            --tableHost 0.0.0.0 --skipApiVersionCheck --loose | Out-Null
-        if ($LASTEXITCODE) { throw 'Azurite did not start' }
-    }
     $playwright = Await ([Microsoft.Playwright.Playwright]::CreateAsync())
     $browser = Await ($playwright.Chromium.LaunchAsync([Microsoft.Playwright.BrowserTypeLaunchOptions]@{ Headless = $true }))
 
@@ -105,8 +95,12 @@ try {
         $env:ASPNETCORE_URLS = $baseUrl
         $env:UseMockData = 'true'
         $env:KeyVault__Uri = ''
-        $env:Storage__UseAzurite = 'true'
-        $env:Storage__AzuritePorts = '21030,21031,21032'
+        if (-not $env:AzureStorage__TableEndpoint -and -not $env:ConnectionStrings__AzureTableStorage) {
+            $env:AzureStorage__TableEndpoint = 'https://stposeereview2.table.core.windows.net/'
+        }
+        if (-not $env:AzureStorage__BlobEndpoint -and -not $env:ConnectionStrings__AzureBlobStorage) {
+            $env:AzureStorage__BlobEndpoint = 'https://stposeereview2.blob.core.windows.net/'
+        }
         $app = Start-Process dotnet -ArgumentList 'PoSeeReview.Api.dll' -WorkingDirectory $pub -PassThru -NoNewWindow `
             -RedirectStandardOutput (Join-Path $work "$side-app.log") -RedirectStandardError (Join-Path $work "$side-app.err.log")
         $shots = Join-Path $work "shots-$side"
@@ -147,7 +141,7 @@ try {
         }
         finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-            foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'UseMockData', 'KeyVault__Uri', 'Storage__UseAzurite', 'Storage__AzuritePorts') {
+            foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'UseMockData', 'KeyVault__Uri') {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
             }
         }
@@ -289,6 +283,5 @@ finally {
     if ($browser) { Await ($browser.CloseAsync()) | Out-Null }
     if ($playwright) { $playwright.Dispose() }
     foreach ($w in $worktrees) { git -C $root worktree remove --force $w 2>&1 | Out-Null }
-    docker rm -f $container *> $null
     if (-not $KeepWork) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
 }

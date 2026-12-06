@@ -97,54 +97,21 @@ public class SocialPreviewMiddlewareTests
         Assert.Contains("strangeness 87/100", html, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Browser_OnComicRoute_FallsThroughToTheSpa()
+    [Theory]
+    [InlineData("/comic/place-1", BrowserUserAgent, true, false)]  // human browser gets SPA
+    [InlineData("/comic/place-1", CrawlerUserAgent, false, false)] // missing comic falls through
+    [InlineData("/comic/place-1", CrawlerUserAgent, true, true)]   // hidden comic gets no preview
+    [InlineData("/leaderboard", CrawlerUserAgent, true, false)]    // non-comic route falls through
+    public async Task FallThroughCases_PassToNextMiddlewareWithoutWritingBody(
+        string path, string userAgent, bool hasComic, bool hidden)
     {
-        // A human must still get the Blazor client; the preview is for bots only.
-        var (context, body) = NewRequest("/comic/place-1", BrowserUserAgent);
+        var (context, body) = NewRequest(path, userAgent);
         var nextCalled = false;
 
-        await RunAsync(LiveComic(), context, () => nextCalled = true);
+        await RunAsync(hasComic ? LiveComic() : null, context, () => nextCalled = true, hidden: hidden);
 
         Assert.True(nextCalled);
         Assert.Empty(body.ToArray());
-    }
-
-    [Fact]
-    public async Task Crawler_WithNoLiveComic_FallsThroughInsteadOfErroring()
-    {
-        var (context, body) = NewRequest("/comic/place-1", CrawlerUserAgent);
-        var nextCalled = false;
-
-        await RunAsync(null, context, () => nextCalled = true);
-
-        Assert.True(nextCalled);
-        Assert.Empty(body.ToArray());
-    }
-
-    [Fact]
-    public async Task Crawler_OnHiddenComic_GetsNoPreview()
-    {
-        // Hide was only enforced under /api/comics: a crawler still got the withheld comic's
-        // name and narrative from here.
-        var (context, body) = NewRequest("/comic/place-1", CrawlerUserAgent);
-        var nextCalled = false;
-
-        await RunAsync(LiveComic(), context, () => nextCalled = true, hidden: true);
-
-        Assert.True(nextCalled);
-        Assert.Empty(body.ToArray());
-    }
-
-    [Fact]
-    public async Task Crawler_OnNonComicRoute_FallsThrough()
-    {
-        var (context, _) = NewRequest("/leaderboard", CrawlerUserAgent);
-        var nextCalled = false;
-
-        await RunAsync(LiveComic(), context, () => nextCalled = true);
-
-        Assert.True(nextCalled);
     }
 
     [Fact]
@@ -200,18 +167,12 @@ public class SocialCrawlerUserAgentTests
         Assert.NotEqual(StatusCodes.Status400BadRequest, context.Response.StatusCode);
     }
 
-    [Fact]
-    public async Task ApiRoute_StillRejectsPreviewCrawlers()
+    [Theory]
+    [InlineData("/api/comics/place-1", "facebookexternalhit/1.1")] // preview crawlers blocked on API
+    [InlineData("/comic/place-1", "python-requests/2.31.0")]       // scrapers blocked on page routes
+    public async Task BlockedRequests_ReturnBadRequest(string path, string userAgent)
     {
-        var context = await InvokeAsync("/api/comics/place-1", "facebookexternalhit/1.1");
-
-        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
-    }
-
-    [Fact]
-    public async Task PageRoute_StillRejectsScrapers()
-    {
-        var context = await InvokeAsync("/comic/place-1", "python-requests/2.31.0");
+        var context = await InvokeAsync(path, userAgent);
 
         Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
     }

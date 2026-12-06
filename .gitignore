@@ -93,15 +93,6 @@ secrets.json
 *.pfx
 *.crt
 
-# Azure Storage Emulator (Azurite)
-azurite/
-__azurite_db*__
-__azurite_db_*
-AzuriteConfig
-__blobstorage__
-__queuestorage__
-__tablestorage__
-
 # Logs
 *.log
 logs/

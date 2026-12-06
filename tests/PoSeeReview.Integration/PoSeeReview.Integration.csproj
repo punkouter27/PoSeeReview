@@ -8,7 +8,6 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
-    <PackageReference Include="Testcontainers.Azurite" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
@@ -17,9 +16,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <!-- Without this the runner config never reaches the output folder and is silently ignored:
-       classes then run in parallel, and each factory's Azurite connection string is a
-       process-wide environment variable. -->
+  <!-- Keep sequential execution so test hosts do not contend on shared process environment variables. -->
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

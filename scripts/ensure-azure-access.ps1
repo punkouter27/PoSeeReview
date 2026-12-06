@@ -10,7 +10,7 @@ $AppRoles = @(                  # role | scope under the subscription ('' = the 
     'Storage Blob Data Contributor|/resourceGroups/PoSeeReview/providers/Microsoft.Storage/storageAccounts/stposeereview2'
     'Contributor|/resourceGroups/PoSeeReview/providers/Microsoft.Storage/storageAccounts/stposeereview2'
 )
-# ---- Same in every Po web repo below this line. Idempotent: re-run it after any re-provision. ----
+# ---- Idempotent Azure and GitHub access setup below this line. Re-run after any re-provision. ----
 # Grants exactly what the app and its CI need, so "the old resources had a role nobody wrote down"
 # cannot happen again. Needs Owner (or User Access Administrator) on the subscription.
 $ErrorActionPreference = 'Stop'

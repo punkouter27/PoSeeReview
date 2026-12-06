@@ -26,22 +26,23 @@ namespace PoSeeReview.Integration.Services;
 [Trait("Tier", "Integration")]
 [Trait("Domain", "Comics")]
 [Trait("Suite", "CriticalPath")]
-public sealed class GenerationBudgetServiceTests : IClassFixture<AzuriteFixture>
+public sealed class GenerationBudgetServiceTests : IClassFixture<AzureStorageFixture>
 {
-    private readonly AzuriteFixture _fixture;
+    private readonly AzureStorageFixture _fixture;
 
-    public GenerationBudgetServiceTests(AzuriteFixture fixture) => _fixture = fixture;
+    public GenerationBudgetServiceTests(AzureStorageFixture fixture) => _fixture = fixture;
 
     /// <summary>
-    /// Builds a service over a table unique to the calling test, so the tests share one Azurite
-    /// container without sharing counters.
+    /// Builds a service over a table unique to the calling test, so tests run in isolation
+    /// against real Azure Table Storage without sharing counters.
     /// </summary>
     private async Task<GenerationBudgetService> CreateServiceAsync(
-        string tableName,
+        string tableSuffix,
         string userId,
         int perUserLimit = 3,
         int serviceLimit = 100)
     {
+        var tableName = _fixture.TableName(tableSuffix);
         await _fixture.CreateTestTableAsync(tableName);
 
         var storageOptions = Options.Create(new AzureStorageOptions { BudgetTableName = tableName });
@@ -68,7 +69,7 @@ public sealed class GenerationBudgetServiceTests : IClassFixture<AzuriteFixture>
             NullLogger<GenerationBudgetService>.Instance);
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task TryReserve_BeyondPerUserLimit_RefusesAndStopsCounting()
     {
         var service = await CreateServiceAsync("BudgetUserLimitTest", "user-over-limit", perUserLimit: 3);
@@ -92,7 +93,7 @@ public sealed class GenerationBudgetServiceTests : IClassFixture<AzuriteFixture>
         Assert.Equal(3, budget.Used);
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task Release_AfterCacheHit_ReturnsTheUnitToTheUser()
     {
         var service = await CreateServiceAsync("BudgetRefundTest", "user-refund", perUserLimit: 3);
@@ -109,7 +110,7 @@ public sealed class GenerationBudgetServiceTests : IClassFixture<AzuriteFixture>
         Assert.Equal(3, budget.Remaining);
     }
 
-    [DockerFact]
+    [AzureStorageFact]
     public async Task TryReserve_WhenServiceCeilingReached_RefusesWithoutSpendingUserQuota()
     {
         // A service ceiling below the per-user limit, so the app-wide cap is what bites first.

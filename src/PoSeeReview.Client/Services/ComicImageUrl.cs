@@ -4,11 +4,10 @@ namespace PoSeeReview.Client.Services;
 /// Resolves the URL an <c>&lt;img&gt;</c> should actually load a comic image from.
 /// <para>
 /// A comic's URL is a SAS link straight to Blob Storage, and that is right in production: it
-/// keeps every view on the storage account's bandwidth instead of the app's. Locally the same
-/// link is <c>http://127.0.0.1:10000</c> while the app is served over HTTPS, and a browser will
-/// not upgrade a mixed-content request whose host is an IP literal — so the Azurite URL is
-/// blocked outright and the comic renders as a broken image with nothing but a console warning
-/// to show for it. Three of the four call sites drew from that same URL.
+/// keeps every view on the storage account's bandwidth instead of the app's. If an insecure
+/// <c>http://</c> URL ever appears while the app is served over HTTPS, a browser blocks it as
+/// mixed content; routing only <c>http://</c> links through the same-origin proxy keeps the
+/// production <c>https://</c> path byte-identical.
 /// </para>
 /// <para>
 /// Rewriting only when the URL is <em>insecure</em> keeps the production path byte-identical: an

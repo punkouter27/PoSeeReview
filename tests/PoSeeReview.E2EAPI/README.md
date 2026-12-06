@@ -2,7 +2,7 @@
 
 HTTP contract tests against the real host, started in memory by `WebApplicationFactory`.
 
-- **Storage** is a Testcontainers Azurite instance, so Docker must be running.
+- **Storage** uses real Azure Table & Blob Storage (`AZURE_STORAGE_TABLE_ENDPOINT` + `AZURE_STORAGE_BLOB_ENDPOINT` or real Azure Storage connection strings) with isolated per-run table/container names. Azurite is forbidden; tests skip cleanly when real Azure Storage is not configured.
 - **AI and Maps are not called**: the comic and restaurant services are replaced with fakes and
   `AiMockDelegatingHandler` intercepts any provider HTTP call that slips through.
 - **Auth** uses the Dev/Test-only `X-Fake-User` / `X-Fake-Roles` headers.

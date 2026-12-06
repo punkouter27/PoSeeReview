@@ -28,14 +28,14 @@ const CAPS = [
 ];
 
 const SKIP_DIRS = new Set(['bin', 'obj']);
-const TEST_ATTRIBUTE = /^\s*\[(Fact|Theory)\b/gm;
+const TEST_ATTRIBUTE = /^\s*\[(?:AzureStorage|E2E)?(Fact|Theory)\b/gm;
 
 function collectCsFiles(dir) {
     const found = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
             if (!SKIP_DIRS.has(entry.name)) found.push(...collectCsFiles(join(dir, entry.name)));
-        } else if (entry.name.endsWith('.cs')) {
+        } else if (entry.name.endsWith('.cs') && !entry.name.endsWith('Attribute.cs')) {
             found.push(join(dir, entry.name));
         }
     }

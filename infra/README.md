@@ -6,11 +6,10 @@ publishes the app package to the existing App Service `app-poseereview2` (RG `Po
 | File | What it is |
 |---|---|
 | `main.bicepparam` | Parameters for `main.bicep` (from `AZURE_ENV_NAME` / `AZURE_LOCATION`, defaults dev / westus2) |
-| `main.bicep` | Subscription-scope template: resource group, monitoring, storage, App Service, budget, and read access to the shared vault |
+| `main.bicep` | Subscription-scope template: resource group, storage, App Service, budget, and wiring to shared Key Vault and Application Insights in `PoShared` |
 | `alerts.bicep` | Alerts for the **live** app, deployed on its own (see below) |
 | `modules/appservice.bicep` | Linux App Service, .NET 10, system-assigned identity, startup command |
 | `modules/storage.bicep` | Storage account (Tables + Blobs). The app reaches it by Managed Identity; the data-plane role grant is not in this template |
-| `modules/monitoring.bicep` | Log Analytics + Application Insights |
 | `modules/keyvaultaccess.bicep` | `Key Vault Secrets User` role for the app's identity |
 | `modules/budget.bicep` | Monthly budget alert |
 

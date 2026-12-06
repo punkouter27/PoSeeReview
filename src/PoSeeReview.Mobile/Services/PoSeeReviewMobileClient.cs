@@ -126,8 +126,7 @@ public sealed class PoSeeReviewMobileClient(HttpClient http, MobileConfig config
 
     private async Task<ComicResult> SaveWithImageAsync(ComicDto comic, CancellationToken ct)
     {
-        // Same-origin image endpoint: the blob's SAS URL is unreachable from a phone in local dev
-        // (Azurite on 127.0.0.1) and lapses in production.
+        // Same-origin image endpoint: avoids expiring blob SAS links in the mobile cache.
         using var img = await http.GetAsync(BuildUri($"/api/comics/{Uri.EscapeDataString(comic.PlaceId)}/image"), ct).ConfigureAwait(false);
         if (!img.IsSuccessStatusCode)
         {

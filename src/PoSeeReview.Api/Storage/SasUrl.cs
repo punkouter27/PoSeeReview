@@ -25,8 +25,8 @@ internal static class SasUrl
     /// When true, a URL with no <c>se=</c> at all is reported stale if it points at a real Azure
     /// Blob endpoint. This self-heals URLs persisted unsigned — e.g. a transient User Delegation
     /// SAS failure at write time left a bare "https://{account}.blob.core.windows.net/..." that a
-    /// private container rejects (broken image). Azurite and any other host sign differently, so
-    /// they are never caught by this branch. Callers that also serve URLs they did not upload
+    /// private container rejects (broken image). Non-Azure hosts are never caught by this branch.
+    /// Callers that also serve URLs they did not upload
     /// (seeded or external links) leave this false so those are passed through untouched.
     /// </param>
     public static bool IsExpiringSoon(string? url, bool treatUnsignedAzureUrlAsStale = false)

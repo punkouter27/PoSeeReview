@@ -4,9 +4,9 @@
 #   pwsh scripts/run-e2eui.ps1 [-Port 7318] [-Filter <xunit filter>] [-Headed]
 #
 # 1. dotnet publish -c Release (client baked as "Test", so the guest sign-in exists; same trimming)
-# 2. Azurite in Docker on 21000-21002 (its own container, removed afterwards)
-# 3. the published app (ASPNETCORE_ENVIRONMENT=Test, UseMockData=true: no secrets, nothing billed)
-# 4. dotnet test tests/PoSeeReview.E2EUI against it, then stops everything it started.
+# 2. the published app (ASPNETCORE_ENVIRONMENT=Test, UseMockData=true, real Azure Storage via
+#    AzureStorage__TableEndpoint/BlobEndpoint + DefaultAzureCredential or connection string)
+# 3. dotnet test tests/PoSeeReview.E2EUI against it, then stops what it started.
 param(
     [int] $Port = 7318,
     [string] $Filter = '',
@@ -16,7 +16,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $publish = Join-Path ([IO.Path]::GetTempPath()) "poseereview-e2eui-$Port"
-$container = "poseereview-e2eui-azurite-$Port"
 $baseUrl = "http://localhost:$Port"
 $app = $null
 
@@ -27,20 +26,16 @@ try {
         -p:WasmApplicationEnvironmentName=Test --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
-    docker info *> $null
-    if ($LASTEXITCODE -ne 0) { throw 'Docker is not running (Azurite needs it).' }
-    docker rm -f $container *> $null
-    docker run -d --rm --name $container -p 21000:10000 -p 21001:10001 -p 21002:10002 `
-        mcr.microsoft.com/azure-storage/azurite:latest azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 `
-        --tableHost 0.0.0.0 --skipApiVersionCheck --loose | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Azurite did not start' }
-
     $env:ASPNETCORE_ENVIRONMENT = 'Test'
     $env:ASPNETCORE_URLS = $baseUrl
     $env:UseMockData = 'true'
     $env:KeyVault__Uri = ''
-    $env:Storage__UseAzurite = 'true'
-    $env:Storage__AzuritePorts = '21000,21001,21002'
+    if (-not $env:AzureStorage__TableEndpoint -and -not $env:ConnectionStrings__AzureTableStorage) {
+        $env:AzureStorage__TableEndpoint = 'https://stposeereview2.table.core.windows.net/'
+    }
+    if (-not $env:AzureStorage__BlobEndpoint -and -not $env:ConnectionStrings__AzureBlobStorage) {
+        $env:AzureStorage__BlobEndpoint = 'https://stposeereview2.blob.core.windows.net/'
+    }
     $app = Start-Process dotnet -ArgumentList (Join-Path $publish 'PoSeeReview.Api.dll') -WorkingDirectory $publish `
         -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $publish 'app.out.log') -RedirectStandardError (Join-Path $publish 'app.err.log')
 
@@ -61,8 +56,7 @@ try {
 }
 finally {
     if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-    docker rm -f $container *> $null
-    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'UseMockData', 'KeyVault__Uri', 'Storage__UseAzurite', 'Storage__AzuritePorts', 'E2E_BASE_URL', 'HEADED') {
+    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'UseMockData', 'KeyVault__Uri', 'E2E_BASE_URL', 'HEADED') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
 }

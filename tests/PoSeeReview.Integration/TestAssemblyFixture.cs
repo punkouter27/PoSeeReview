@@ -1,9 +1,7 @@
 using Xunit;
 
-// Sequential on purpose: each test class's factory starts its own Azurite and publishes its
-// connection string through PROCESS-WIDE environment variables (Program.cs reads storage settings
-// before the factory's in-memory config applies). Run in parallel, one class's host could pick up
-// another class's container and get 500s once that class finished and removed it.
+// Sequential on purpose: test hosts configure process-wide storage environment variables before
+// WebApplication.CreateBuilder() reads them.
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 [assembly: TestFramework("PoSeeReview.Integration.TestAssemblyFixture", "PoSeeReview.Integration")]
 
