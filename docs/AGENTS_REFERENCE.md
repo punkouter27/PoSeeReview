@@ -53,7 +53,7 @@ node scripts/check-test-quota.mjs
 - **Concurrent work**: rebase with `git fetch origin && git rebase --autostash origin/master` before commits; stage only files you changed.
 - **Warnings as errors**: `TreatWarningsAsErrors` and `Nullable` are enabled globally in `Directory.Build.props`. Fix warnings at the source; never suppress them.
 - **Secrets**: non-secret config in `appsettings*.json`; real secrets in shared Key Vault `kv-poshared2` (RG `PoShared`) under `PoSeeReview--`.
-- **Deploy**: pushing `master` runs `.github/workflows/deploy.yml` (format, Release build, Unit, Integration, publish, deploy to `app-poseereview2`, verify `/health/live` `X-Commit`). A non-blocking `mobile` job compiles the MAUI Android client.
+- **Deploy**: pushing `master` runs `.github/workflows/deploy.yml` (format, Release build, Unit, Integration, publish, deploy to `app-poseereview2`, verify `/health/live` `X-Commit`).
 - **Hosting**: App Service F1 (`asp-PoSeeReview-f1`). Never run test suites against production.
 - **Azure access**: keep all RBAC and GitHub OIDC variables scripted in `scripts/ensure-azure-access.ps1`.
 

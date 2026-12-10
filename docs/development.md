@@ -78,8 +78,7 @@ consistent across SAS and container paths.
 `git push origin master` triggers [.github/workflows/deploy.yml](../.github/workflows/deploy.yml), the
 only workflow (shape described in AGENTS.md). It checks formatting, builds, runs the Unit and Integration tiers, publishes, deploys to App Service `app-poseereview2` (RG
 `PoSeeReview`, from repo variables) and waits until `/health/live` reports the pushed commit. A red
-check stops the deploy. A second, non-blocking job (`mobile`) builds the Android target of
-`src/PoSeeReview.Mobile`. **No infra job, no rollback, no PR runs.** E2EAPI, E2EUI,
+check stops the deploy. **No infra job, no rollback, no PR runs.** E2EAPI, E2EUI,
 `scripts/ci-checks.ps1` (test quota) and `scripts/post-deploy-smoke.ps1`
 (Playwright smoke + Lighthouse budgets) run locally. Infra under `infra/` is applied by hand
 (what-if, then apply) — see [infra/README.md](../infra/README.md).
