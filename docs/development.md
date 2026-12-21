@@ -87,7 +87,7 @@ check stops the deploy. **No infra job, no rollback, no PR runs.** E2EAPI, E2EUI
 pwsh scripts/post-deploy-smoke.ps1 -BaseUrl https://app-poseereview2.azurewebsites.net
 ```
 
-`scripts/setup.ps1` is the first-run bootstrap (WinGet/Docker/Azure CLI checks).
+`scripts/setup.ps1` is the first-run bootstrap (WinGet/.NET/Azure CLI checks). Docker and Azurite are not required.
 `scripts/rotate-google-key.ps1` copies a new Google Maps key from the clipboard into kv-poshared2
 (`GoogleMaps--ApiKey` and `PoSeeReview--GoogleMaps--ApiKey`).
 `scripts/ui-check.mjs` (`$env:BASE_URL=…; node scripts/ui-check.mjs`) is a Playwright regression
@@ -642,7 +642,7 @@ overall status and the banner.
 - Client + Shared are `EnableTrimAnalyzer`; JSON is source-generated — **add every new DTO to
   `AppJsonContext`**. The client does not set `IsTrimmable` (Router/LayoutView need reflection).
 - NuGet audit warnings (NU1901/2/3) are never suppressed. `Microsoft.OpenApi` carries a direct pin;
-  `Testcontainers.Azurite` is pinned at 4.14.0 to clear an `SSH.NET` advisory — do not downgrade.
+  Azurite and Testcontainers are not used; integration tests target isolated names in real Azure Storage.
 - UI: no inline styles, except a `style` that sets only a custom property (`--score-target`, `--i`);
   scoped `.razor.css` + tokens. **Never hardcode a colour in scoped CSS.**
   Shared primitives (`.btn*`, `.alert*`, `.chip-toggle`, `.toast`) live in `app.css`.

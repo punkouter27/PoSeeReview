@@ -7,7 +7,6 @@
 .DESCRIPTION
     This script handles:
     - Winget installation check
-    - Docker Desktop initialization
     - Azure CLI installation and login check
     - Key Vault access verification
     - .NET 10 SDK verification
@@ -18,7 +17,6 @@
 #>
 
 param(
-    [switch]$SkipDocker,
     [switch]$SkipAzureCli,
     [switch]$Help
 )
@@ -80,32 +78,7 @@ try {
     Write-Warn "Node.js check failed: $_"
 }
 
-# ── 3. Check Docker Desktop ───────────────────────────────────────────────────
-if (-not $SkipDocker) {
-    Write-Step "Checking Docker Desktop..."
-    try {
-        $dockerVersion = docker --version 2>$null
-        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($dockerVersion)) {
-            Write-Fail "Docker not found. Install Docker Desktop via: winget install Docker.DockerDesktop"
-        } else {
-            Write-Ok "$dockerVersion installed"
-
-            # Check if Docker is running
-            $dockerInfo = docker info 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                Write-Fail "Docker is installed but not running. Start Docker Desktop and re-run this script."
-            } else {
-                Write-Ok "Docker daemon is running"
-            }
-        }
-    } catch {
-        Write-Fail "Docker check failed: $_"
-    }
-} else {
-    Write-Step "Skipping Docker check (-SkipDocker)"
-}
-
-# ── 4. Check Azure CLI ────────────────────────────────────────────────────────
+# ── 3. Check Azure CLI ────────────────────────────────────────────────────────
 if (-not $SkipAzureCli) {
     Write-Step "Checking Azure CLI..."
     try {
