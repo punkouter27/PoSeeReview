@@ -117,20 +117,6 @@
                 <text>Full adds the animated backdrop, liquid glass, the rare-comic foil and the celebrations (stamps, confetti, springy scores), and uses more battery.</text>
             }
         </p>
-
-        @* WebGPU only; not offered where the browser has none. *@
-        @if (_motes.Supported)
-        {
-            <div class="settings-row">
-                <span class="settings-label">Ink motes</span>
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@($"sr-plain chip-toggle {(_motes.Enabled ? "chip-toggle--active" : "")}")"
-                        aria-pressed="@(_motes.Enabled ? "true" : "false")" Disabled="@(_caps.Tier != FxTier.Full)"
-                        data-testid="settings-motes" Click="ToggleMotesAsync">
-                    @(_motes.Enabled ? "On" : "Off")
-                </RadzenButton>
-            </div>
-            <p class="settings-note">Drifting ink behind a comic, drawn on the GPU. Needs Full effects.</p>
-        }
     </section>
 </PageShell>
 
@@ -142,7 +128,6 @@
     private bool _sound;
     private FxToggleState _haptics;
     private bool _mapSounds;
-    private FxToggleState _motes;
     private int _volume = 100;
 
     // After render: every value is read from JS, which prerender does not have.
@@ -157,7 +142,6 @@
         _sound = await Fx.IsAudioEnabledAsync();
         _haptics = await Fx.GetHapticsAsync();
         _mapSounds = await Fx.IsMapSoundsEnabledAsync();
-        _motes = await Fx.GetMotesAsync();
         _volume = (int)Math.Round(await Fx.GetVolumeAsync() * 100);
         StateHasChanged();
     }
@@ -180,12 +164,6 @@
 
 
     private async Task ToggleMapSoundsAsync() => _mapSounds = await Fx.SetMapSoundsEnabledAsync(!_mapSounds);
-
-    private async Task ToggleMotesAsync()
-    {
-        await Fx.SetMotesEnabledAsync(!_motes.Enabled);
-        _motes = await Fx.GetMotesAsync();
-    }
 
     private Task ApplyVolumeAsync() => Fx.SetVolumeAsync(_volume / 100.0);
 

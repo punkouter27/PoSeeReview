@@ -14,5 +14,5 @@ PoSeeReview is a .NET 10 Blazor WebAssembly + ASP.NET Core BFF app (Profile 1) t
 
 ## Verification & Docs
 
-- Commands: `dotnet format PoSeeReview.slnx --verify-no-changes`, `dotnet build PoSeeReview.slnx -c Release`, `dotnet test --filter <changed>`, `node scripts/check-test-quota.mjs`.
+- Commands: `dotnet run --project src/PoSeeReview.Api` (restart after API changes), `dotnet format PoSeeReview.slnx --verify-no-changes`, `dotnet build PoSeeReview.slnx -c Release`, `dotnet test --filter <changed>`, `node scripts/check-test-quota.mjs`.
 - Docs: [docs/AGENTS_REFERENCE.md](docs/AGENTS_REFERENCE.md) · [docs/development.md](docs/development.md) · [README.md](README.md) · [infra/README.md](infra/README.md).
