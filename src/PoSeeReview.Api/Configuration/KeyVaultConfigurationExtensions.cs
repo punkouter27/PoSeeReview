@@ -1,3 +1,4 @@
+using Azure.Extensions.AspNetCore.Configuration.Secrets;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using Serilog;
@@ -40,19 +41,40 @@ internal static class KeyVaultConfigurationExtensions
             var credential = new DefaultAzureCredential(credentialOptions);
             var secretClient = new SecretClient(new Uri(keyVaultUrl), credential);
 
-            // Two-pass loading so app-specific secrets always override shared ones.
-            builder.Configuration.AddAzureKeyVault(secretClient, new SharedKeyVaultSecretManager());
-            Log.Information("Key Vault: shared secrets registered");
-
-            builder.Configuration.AddAzureKeyVault(secretClient, new PrefixKeyVaultSecretManager());
+            // Single-pass filtered loading (PoSeeReview--* plus ApplicationInsights--ConnectionString)
+            // so startup makes one Key Vault list call instead of two and skips unrelated shared secrets.
+            builder.Configuration.AddAzureKeyVault(secretClient, new PoSeeReviewKeyVaultSecretManager());
             // /diag lists one secret name through this same client: a live check, not a config read.
             builder.Services.AddSingleton(new PoSeeReview.Api.Features.Diagnostics.KeyVaultSource(secretClient));
-            Log.Information("Key Vault: PoSeeReview app-specific secrets registered");
+            Log.Information("Key Vault: PoSeeReview secrets registered");
         }
         catch (Exception ex)
         {
             // Keep startup resilient if Key Vault is unavailable.
             Log.Warning(ex, "Failed to configure Azure Key Vault. Falling back to environment variables and app settings.");
         }
+    }
+}
+
+/// <summary>
+/// Single-pass secret manager for <c>kv-poshared2</c>: loads enabled <c>PoSeeReview--*</c> secrets
+/// (prefix stripped) and the shared <c>ApplicationInsights--ConnectionString</c> secret.
+/// </summary>
+internal sealed class PoSeeReviewKeyVaultSecretManager : KeyVaultSecretManager
+{
+    private const string AppPrefix = "PoSeeReview--";
+    private const string AppInsightsSecret = "ApplicationInsights--ConnectionString";
+
+    public override bool Load(SecretProperties secret) =>
+        (secret.Enabled ?? true)
+        && (secret.Name.StartsWith(AppPrefix, StringComparison.OrdinalIgnoreCase)
+            || secret.Name.Equals(AppInsightsSecret, StringComparison.OrdinalIgnoreCase));
+
+    public override string GetKey(KeyVaultSecret secret)
+    {
+        var name = secret.Name.StartsWith(AppPrefix, StringComparison.OrdinalIgnoreCase)
+            ? secret.Name[AppPrefix.Length..]
+            : secret.Name;
+        return name.Replace("--", ":");
     }
 }
