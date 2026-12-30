@@ -10,9 +10,9 @@ PoSeeReview is a .NET 10 Blazor WebAssembly + ASP.NET Core BFF app (Profile 1) t
 4. **UI & Auth**: Use `Radzen.Blazor` components only (`css/radzen.css` loaded first in `@layer vendor`), except native `<audio>` in `AudioComic.razor`. Keep the shell responsive at `390px`: title top-left, email top-right, `vYYMMDD` bottom-right (in-flow on mobile). Production `/login` renders only the title and one Microsoft Entra sign-in button.
 5. **Diagnostics**: `/diag` and `/api/diag` must probe every configured service live.
 6. **Quality & Git**: Work on `master` only; never push unless asked. `TreatWarningsAsErrors` and `Nullable` enabled globally. Test caps: Unit `<= 100`, Integration `<= 50`, E2EAPI `<= 25`, E2EUI `<= 25` (`node scripts/check-test-quota.mjs`).
-7. **Agent rules**: Only run tests related to recently changed functionality — never run ALL tests. Always ask 3 follow-up questions on the work just done. Any answer over 100 words must include a simple TL;DR of 20 words or less.
+7. **Fast loop & agent rules**: Skip tests and `dotnet format` completely after code changes; restart the app (`dotnet run --project src/PoSeeReview.Api`) to review changes. Always ask 3 follow-up questions. Any answer >100 words must include a TL;DR ≤20 words.
 
 ## Verification & Docs
 
-- Commands: `dotnet run --project src/PoSeeReview.Api` (restart after API changes), `dotnet format PoSeeReview.slnx --verify-no-changes`, `dotnet build PoSeeReview.slnx -c Release`, `dotnet test --filter <changed>`, `node scripts/check-test-quota.mjs`.
+- Commands: `dotnet run --project src/PoSeeReview.Api` (fast loop: edit & restart to review), `dotnet build PoSeeReview.slnx -c Release`.
 - Docs: [docs/AGENTS_REFERENCE.md](docs/AGENTS_REFERENCE.md) · [docs/development.md](docs/development.md) · [README.md](README.md) · [infra/README.md](infra/README.md).
